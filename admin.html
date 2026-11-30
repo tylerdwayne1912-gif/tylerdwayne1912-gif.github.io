@@ -350,7 +350,6 @@ tr:hover td{background:#FAFBFC;}
     </div>
   </div>
 </aside>
-
 <div class="main">
   <div class="topbar">
     <div class="crumb" id="crumb">Dashboard</div>
@@ -447,43 +446,35 @@ tr:hover td{background:#FAFBFC;}
         <button class="btn danger" onclick="clearXpub()" style="margin-left:10px;">Clear XPUB</button>
         <div id="xpubStatus" style="font-size:12.5px;color:var(--text2);margin-top:14px;"></div>
       </div>
+
+      <div class="card">
+        <h2>Manual Deposit Wallet Override</h2>
+        <div class="sub">
+          When set, <b>every user</b> sees this address on the Deposit screen instead of their
+          own XPUB-derived address. Leave blank and click Clear Override to return to
+          per-user derived addresses.
+        </div>
+        <div class="warn">
+          <b>Warning:</b> this address receives <b>all</b> user deposits. Make sure you control
+          the private key. Funds are not attributable to individual users on-chain — reconcile
+          manually against the amount + timestamp in the Deposits panel.
+        </div>
+        <div class="field">
+          <label>Override address (ERC20 / ETH)</label>
+          <input id="manualDepositInput" type="text"
+            style="font-family:'Courier New',monospace;font-size:12.5px;"
+            placeholder="0x…">
+          <div class="hint">Validated with ethers.js (checksum enforced).</div>
+        </div>
+        <button class="btn primary" onclick="saveManualDepositAddress()">Save Override</button>
+        <button class="btn danger" onclick="clearManualDepositAddress()" style="margin-left:10px;">Clear Override</button>
+        <div id="manualDepositStatus" style="font-size:12.5px;color:var(--text2);margin-top:14px;"></div>
+      </div>
+
       <div class="card" id="derivationTestCard" style="display:none;">
         <h2>Derivation Test</h2>
         <div class="sub">First five addresses generated from your XPUB.</div>
         <div id="derivationPreview" class="xpub-preview"></div>
-      </div>
-
-      <div class="card">
-        <h2>Manual Deposit Address Override</h2>
-        <div class="sub">
-          When set, this address is shown to users on the Deposit screen <b>instead of</b>
-          their XPUB-derived address. Leave blank to fall back to XPUB derivation.
-        </div>
-
-        <div class="field">
-          <label>Override Address (ETH / USDT-ERC20)</label>
-          <input id="manualDepositAddress" type="text" placeholder="0x..."
-                 style="font-family:'Courier New',monospace;font-size:12.5px;">
-          <div class="hint">Must be a valid 0x address (40 hex chars). Stored in <code>config</code> under key <code>deposit_address_override</code>.</div>
-        </div>
-
-        <div class="field">
-          <label>Mode</label>
-          <select id="manualDepositMode">
-            <option value="override">Override — replace per-user XPUB address</option>
-            <option value="display">Display only — show both (XPUB + manual)</option>
-          </select>
-        </div>
-
-        <button class="btn primary" onclick="saveManualDepositAddress()">Save</button>
-        <button class="btn danger" onclick="clearManualDepositAddress()" style="margin-left:10px;">Clear</button>
-
-        <div id="manualDepositStatus" style="font-size:12.5px;color:var(--text2);margin-top:14px;"></div>
-
-        <div id="manualDepositPreview" style="display:none;margin-top:16px;padding:14px;background:#F9FAFB;border-radius:8px;">
-          <div style="font-size:11px;color:var(--text2);font-weight:700;margin-bottom:6px;">APP PREVIEW — what users see</div>
-          <div id="manualDepositPreviewBody" style="font-family:'Courier New',monospace;font-size:12px;line-height:1.8;"></div>
-        </div>
       </div>
     </div>
 
@@ -522,8 +513,11 @@ tr:hover td{background:#FAFBFC;}
         </div>
       </div>
     </div>
-
-    <div class="panel" id="panel-deposits">
+        <div class="panel" id="panel-deposits">
+      <div id="depOverrideBanner" class="warn" style="display:none;">
+        <b>Manual override active.</b> All deposits below were sent to
+        <span id="depOverrideAddr" style="font-family:monospace;"></span> — reconcile manually.
+      </div>
       <div class="card">
         <h2>Pending Deposits <span class="tag orange" id="pendingDepCount">0</span></h2>
         <div class="sub">Users who submitted a deposit request. Verify the USDT has arrived on-chain, then approve to credit their balance.</div>
@@ -714,8 +708,7 @@ tr:hover td{background:#FAFBFC;}
         </div>
       </div>
     </div>
-
-    <div class="panel" id="panel-userprofits">
+        <div class="panel" id="panel-userprofits">
       <div class="warn info">
         <b>Per-user profit ledger.</b> Full breakdown of every user's investment, profit, commission, and withdrawable amount.
       </div>
@@ -884,7 +877,6 @@ tr:hover td{background:#FAFBFC;}
 </div>
 
 <div id="toast"></div>
-
 <script>
 const cfg = window.NT_CONFIG || {};
 const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
@@ -911,6 +903,8 @@ let profitLedger = [];
 
 let supTickets = [];
 let supFilter = 'all';
+
+let manualDepositAddress = '';
 
 /* AUTH */
 async function doLogin(){
@@ -948,6 +942,7 @@ function showApp(){
   document.getElementById('settingsEmail').textContent = adminUser.email;
   refreshAll();
   loadXpubPanel();
+  loadManualDepositPanel();
   loadAppStatsAdmin();
   loadBanners();
   loadDeposits();
@@ -977,7 +972,7 @@ function navTo(panel){
   document.querySelectorAll('.item').forEach(i => i.classList.toggle('on', i.dataset.panel === panel));
   document.getElementById('crumb').innerHTML = 'Dashboard / <b>' + (PANEL_TITLES[panel] || panel) + '</b>';
   window.scrollTo({top:0});
-  if(panel === 'xpubs') loadXpubPanel();
+  if(panel === 'xpubs'){ loadXpubPanel(); loadManualDepositPanel(); }
   if(panel === 'userwallets') renderUserWallets();
   if(panel === 'kyc') renderKyc();
   if(panel === 'deposits') loadDeposits();
@@ -1098,8 +1093,13 @@ function subscribeRealtime(){
     .on('postgres_changes', { event: '*', schema: 'public', table: 'support_messages' }, () => {
       loadSupportTickets();
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'config' }, () => {
-      loadXpubPanel();
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'config' }, (payload) => {
+      const key = (payload.new && payload.new.key) || (payload.old && payload.old.key);
+      if(key === 'manual_deposit_address'){
+        manualDepositAddress = (payload.new && payload.new.value) ? payload.new.value : '';
+        loadManualDepositPanel();
+        renderDeposits();
+      }
     })
     .subscribe();
 }
@@ -1275,7 +1275,7 @@ function drawDualBarChart(canvasId, labels, arr1, arr2){
   ctx.fillText('Withd', w - 28, 12);
 }
 
-/* XPUB */
+/* XPUB + MANUAL OVERRIDE */
 async function loadXpubPanel(){
   const status = document.getElementById('xpubStatus');
   const input = document.getElementById('xpubInput');
@@ -1284,14 +1284,12 @@ async function loadXpubPanel(){
   if(error || !data){
     status.textContent = 'No XPUB configured yet.';
     status.style.color = 'var(--orange)';
-    loadManualDepositAddress();
     return;
   }
   input.value = data.value || '';
   const short = data.value.slice(0, 20) + '…' + data.value.slice(-8);
   status.innerHTML = '✓ XPUB saved — <span style="font-family:monospace;">' + short + '</span>';
   status.style.color = 'var(--green)';
-  loadManualDepositAddress();
 }
 async function saveXpub(){
   const xpub = (document.getElementById('xpubInput').value || '').trim();
@@ -1302,6 +1300,60 @@ async function saveXpub(){
   toast('XPUB saved');
   loadXpubPanel();
 }
+
+async function loadManualDepositPanel(){
+  const status = document.getElementById('manualDepositStatus');
+  const input  = document.getElementById('manualDepositInput');
+  if(!status || !input) return;
+  const { data, error } = await sb.from('config')
+    .select('value').eq('key', 'manual_deposit_address').maybeSingle();
+  if(error || !data || !data.value){
+    manualDepositAddress = '';
+    input.value = '';
+    status.textContent = 'No override active — users see their XPUB-derived address.';
+    status.style.color = 'var(--text2)';
+    return;
+  }
+  manualDepositAddress = data.value;
+  input.value = data.value;
+  status.innerHTML = '✓ Override active — <span style="font-family:monospace;">'
+    + data.value + '</span>';
+  status.style.color = 'var(--green)';
+}
+
+async function saveManualDepositAddress(){
+  const raw = (document.getElementById('manualDepositInput').value || '').trim();
+  if(!raw) return toast('Enter an address, or use Clear Override');
+  let addr;
+  try {
+    if(typeof ethers === 'undefined') throw new Error('ethers.js not loaded');
+    addr = ethers.getAddress(raw);
+  } catch(e){
+    return toast('Invalid address: ' + e.message);
+  }
+  const { error } = await sb.from('config').upsert({
+    key: 'manual_deposit_address',
+    value: addr,
+    updated_at: new Date().toISOString()
+  });
+  if(error) return toast('Error: ' + error.message);
+  toast('Override saved — app will use it shortly');
+  await loadManualDepositPanel();
+  renderDeposits();
+}
+
+async function clearManualDepositAddress(){
+  if(!confirm('Remove the manual override? Users will go back to their XPUB-derived addresses.')) return;
+  const { error } = await sb.from('config')
+    .delete().eq('key', 'manual_deposit_address');
+  if(error) return toast('Error: ' + error.message);
+  toast('Override cleared');
+  manualDepositAddress = '';
+  document.getElementById('manualDepositInput').value = '';
+  await loadManualDepositPanel();
+  renderDeposits();
+}
+
 async function clearXpub(){
   if(!confirm('Clear the XPUB?')) return;
   const { error } = await sb.from('config').delete().eq('key', 'eth_xpub');
@@ -1310,89 +1362,6 @@ async function clearXpub(){
   document.getElementById('derivationTestCard').style.display = 'none';
   loadXpubPanel();
 }
-
-/* MANUAL DEPOSIT ADDRESS OVERRIDE */
-async function loadManualDepositAddress(){
-  const input    = document.getElementById('manualDepositAddress');
-  const modeEl   = document.getElementById('manualDepositMode');
-  const status   = document.getElementById('manualDepositStatus');
-  const prevBox  = document.getElementById('manualDepositPreview');
-  const prevBody = document.getElementById('manualDepositPreviewBody');
-  if(!input) return;
-
-  const { data, error } = await sb.from('config')
-    .select('key,value')
-    .in('key', ['deposit_address_override', 'deposit_address_mode']);
-
-  if(error || !data || !data.length){
-    input.value = '';
-    modeEl.value = 'override';
-    status.textContent = 'No override set — users see their XPUB-derived address.';
-    status.style.color = 'var(--text2)';
-    prevBox.style.display = 'none';
-    return;
-  }
-
-  const map = {};
-  data.forEach(r => map[r.key] = r.value);
-
-  input.value = map.deposit_address_override || '';
-  modeEl.value = map.deposit_address_mode || 'override';
-
-  if(map.deposit_address_override){
-    const short = map.deposit_address_override.slice(0,10) + '…' + map.deposit_address_override.slice(-6);
-    status.innerHTML = '✓ Override active — <span style="font-family:monospace;">' + short + '</span> (' + modeEl.value + ')';
-    status.style.color = 'var(--green)';
-
-    prevBox.style.display = 'block';
-    const sample = allUsers.find(u => u.derived_eth_address);
-    const xpubAddr = sample ? sample.derived_eth_address : '(user XPUB address)';
-    if(modeEl.value === 'display'){
-      prevBody.innerHTML =
-        '<div><b>Manual:</b> ' + map.deposit_address_override + '</div>' +
-        '<div style="color:var(--text2);"><b>Personal:</b> ' + xpubAddr + '</div>';
-    } else {
-      prevBody.innerHTML = '<div><b>' + map.deposit_address_override + '</b></div>';
-    }
-  } else {
-    status.textContent = 'No override set.';
-    status.style.color = 'var(--text2)';
-    prevBox.style.display = 'none';
-  }
-}
-
-function isValidEthAddress(a){
-  return /^0x[a-fA-F0-9]{40}$/.test(a);
-}
-
-async function saveManualDepositAddress(){
-  const addr = (document.getElementById('manualDepositAddress').value || '').trim();
-  const mode = document.getElementById('manualDepositMode').value;
-
-  if(!addr){ toast('Enter an address (or use Clear)'); return; }
-  if(!isValidEthAddress(addr)){ toast('Invalid 0x address — must be 0x + 40 hex chars'); return; }
-
-  const now = new Date().toISOString();
-  const { error } = await sb.from('config').upsert([
-    { key: 'deposit_address_override', value: addr, updated_at: now },
-    { key: 'deposit_address_mode',     value: mode, updated_at: now }
-  ]);
-  if(error){ toast('Error: ' + error.message); return; }
-
-  toast('Deposit address saved');
-  loadManualDepositAddress();
-}
-
-async function clearManualDepositAddress(){
-  if(!confirm('Clear the manual deposit address? Users will see their XPUB-derived address again.')) return;
-  const { error } = await sb.from('config')
-    .delete().in('key', ['deposit_address_override','deposit_address_mode']);
-  if(error){ toast('Error: ' + error.message); return; }
-  toast('Cleared');
-  document.getElementById('manualDepositAddress').value = '';
-  loadManualDepositAddress();
-}
-
 function testDerivation(){
   const xpub = (document.getElementById('xpubInput').value || '').trim();
   if(!xpub.startsWith('xpub')){ toast('Save a valid XPUB first'); return; }
@@ -1532,7 +1501,7 @@ async function deleteSignal(id){
   if(error) return toast('Error: ' + error.message);
   toast('Deleted');
 }
-function openEditSignal(id){
+  function openEditSignal(id){
   const s = signals.find(x => x.id === id);
   if(!s){ toast('Signal not found'); return; }
   const expiryMin = s.expires_at ? Math.max(0, Math.round((new Date(s.expires_at).getTime() - Date.now()) / 60000)) : 43200;
@@ -2289,6 +2258,7 @@ async function loadDeposits(){
 }
 
 function getDepAddrFor(uid){
+  if(manualDepositAddress) return manualDepositAddress;
   const u = allUsers.find(x => x.id === uid);
   return (u && u.derived_eth_address) ? u.derived_eth_address : '';
 }
@@ -2296,6 +2266,14 @@ function getDepAddrFor(uid){
 function renderDeposits(){
   const pending = deposits.filter(d => d.status === 'pending');
   document.getElementById('pendingDepCount').textContent = pending.length;
+
+  const banner = document.getElementById('depOverrideBanner');
+  if(banner){
+    banner.style.display = manualDepositAddress ? 'block' : 'none';
+    const a = document.getElementById('depOverrideAddr');
+    if(a) a.textContent = manualDepositAddress;
+  }
+
   const pendingBody = document.getElementById('depositsPendingTable');
   const allBody = document.getElementById('depositsAllTable');
   if(!pendingBody || !allBody) return;
